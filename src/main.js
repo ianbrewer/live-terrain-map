@@ -17,7 +17,7 @@ import {
   Effect,
   BlendFunction,
 } from 'postprocessing'
-import { Terrain } from './terrain.js'
+import { Terrain, TERRAIN_SIZE } from './terrain.js'
 import { createCone } from './cone.js'
 import { createLabels, disposeLabels } from './labels.js'
 import { createHud3D, findPois } from './hud3d.js'
@@ -26,25 +26,32 @@ import { loadDem } from './dem.js'
 
 // ------------------------------------------------------------------ params
 
+// Each preset chooses a useful map scale as well as a center point. Low zooms
+// cover the continent; higher zooms progressively reveal local landforms.
 const DEM_PRESETS = {
-  'Monument Valley': [36.998, -110.0984],
-  'Grand Canyon': [36.0997, -112.1124],
-  Matterhorn: [45.9766, 7.6585],
-  'Mount Fuji': [35.3606, 138.7274],
-  'Death Valley': [36.2679, -116.8253],
-  'Everest Massif': [27.9881, 86.925],
-  Landmannalaugar: [63.983, -19.056],
+  'North America': { lat: 45, lon: -105, zoom: 3, exaggeration: 65 },
+  'Western USA': { lat: 39, lon: -112, zoom: 5, exaggeration: 18 },
+  'Eastern USA': { lat: 38, lon: -82, zoom: 5, exaggeration: 24 },
+  Alaska: { lat: 64, lon: -151, zoom: 5, exaggeration: 18 },
+  Canada: { lat: 56, lon: -106, zoom: 4, exaggeration: 32 },
+  Mexico: { lat: 23.6, lon: -102.5, zoom: 5, exaggeration: 22 },
+  'Rocky Mountains': { lat: 44, lon: -110, zoom: 7, exaggeration: 6 },
+  'Grand Canyon': { lat: 36.0997, lon: -112.1124, zoom: 12, exaggeration: 1.6 },
+  'Monument Valley': { lat: 36.998, lon: -110.0984, zoom: 12, exaggeration: 1.6 },
+  'Death Valley': { lat: 36.2679, lon: -116.8253, zoom: 12, exaggeration: 1.6 },
   Custom: null,
 }
 
 const params = {
   // terrain source
   source: 'real',
-  demLocation: 'Monument Valley',
-  demLat: 36.998,
-  demLon: -110.0984,
-  demZoom: 12,
-  demExaggeration: 1.6,
+  demLocation: 'North America',
+  demLat: 45,
+  demLon: -105,
+  demZoom: 3,
+  demExaggeration: 65,
+  seaColor: '#287fc2',
+  seaOpacity: 0.42,
 
   // terrain generation
   seed: 7,
@@ -236,6 +243,24 @@ function applyShadowMode() {
 
 const terrain = new Terrain(params)
 scene.add(terrain.mesh)
+
+// A depth-tested sheet at true DEM elevation 0. Terrain below sea level is
+// visible through the tint, while land rising above it remains unobscured.
+const seaMaterial = new THREE.MeshPhysicalMaterial({
+  color: new THREE.Color(params.seaColor),
+  transparent: true,
+  opacity: params.seaOpacity,
+  roughness: 0.28,
+  metalness: 0,
+  transmission: 0.08,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+})
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE), seaMaterial)
+sea.rotation.x = -Math.PI / 2
+sea.receiveShadow = true
+sea.renderOrder = 2
+scene.add(sea)
 
 const cone = createCone()
 scene.add(cone.group)
@@ -492,6 +517,7 @@ function applySourceMode() {
   cone.group.visible = !real
   hud3.platform.visible = !real
   hud2.setReticleVisible(!real)
+  sea.visible = real && Boolean(terrain.dem)
 }
 
 function regenerateHud() {
@@ -605,6 +631,9 @@ function regenerateTerrain() {
     setTimeout(() => {
       terrain.rebuild(params)
       terrain.rebuildRoughness(params)
+      sea.position.y = terrain.seaLevel
+      seaMaterial.color.set(params.seaColor)
+      seaMaterial.opacity = params.seaOpacity
       regenerateLabels()
       regenerateHud()
       if (params.shadowMode === 'static') renderer.shadowMap.needsUpdate = true
@@ -656,26 +685,29 @@ fSource
   .onChange((name) => {
     const p = DEM_PRESETS[name]
     if (!p) return // Custom: use the lat/lon fields below
-    params.demLat = p[0]
-    params.demLon = p[1]
-    latCtrl.lat.updateDisplay()
-    latCtrl.lon.updateDisplay()
+    params.demLat = p.lat
+    params.demLon = p.lon
+    params.demZoom = p.zoom
+    params.demExaggeration = p.exaggeration
+    gui.controllersRecursive().forEach((c) => c.updateDisplay())
     if (params.source === 'real') loadRealTerrain()
   })
-latCtrl.lat = fSource.add(params, 'demLat', -85, 85, 0.0001).name('latitude')
-latCtrl.lon = fSource.add(params, 'demLon', -180, 180, 0.0001).name('longitude')
+latCtrl.lat = fSource.add(params, 'demLat', 7, 84, 0.0001).name('latitude')
+latCtrl.lon = fSource.add(params, 'demLon', -170, -15, 0.0001).name('longitude')
 fSource
-  .add(params, 'demZoom', [10, 11, 12, 13, 14])
+  .add(params, 'demZoom', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
   .name('detail (zoom)')
   .onChange(() => {
     if (params.source === 'real') loadRealTerrain()
   })
 fSource
-  .add(params, 'demExaggeration', 0.5, 5, 0.1)
+  .add(params, 'demExaggeration', 0.5, 100, 0.5)
   .name('vertical scale')
   .onFinishChange(() => {
     if (params.source === 'real') regenerateTerrain()
   })
+fSource.addColor(params, 'seaColor').name('sea color').onChange((v) => seaMaterial.color.set(v))
+fSource.add(params, 'seaOpacity', 0, 0.85, 0.01).name('sea opacity').onChange((v) => (seaMaterial.opacity = v))
 fSource.add({ load: () => loadRealTerrain() }, 'load').name('load location ⤓')
 
 const fTerrain = gui.addFolder('Terrain')

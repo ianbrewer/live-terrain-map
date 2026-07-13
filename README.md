@@ -1,8 +1,8 @@
 # MONOLITH — interactive 3D topographic map
 
-An interactive, real-time 3D terrain map in the style of a vintage USGS topographic sheet, crossed with a sci-fi FUI overlay. Load **real-world elevation data** for anywhere on Earth, or generate procedural mountain ranges — then explore them with contour lines, hypsometric tinting, survey grids, spot elevations, clickable peak markers, radar scans, and cinematic camera tours.
+An interactive, real-time 3D terrain map of **North America** in the style of a vintage USGS topographic sheet, crossed with a sci-fi FUI overlay. Explore the continent at a broad scale, jump into regional views, or enter North American coordinates for a detailed local map. The viewer includes contour lines, hypsometric tinting, survey grids, spot elevations, clickable peak markers, radar scans, and cinematic camera tours.
 
-**Live demo:** https://kaolti.github.io/monolith-terrain/
+**Live demo:** https://ianbrewer.github.io/live-terrain-map/
 
 ## How to use
 
@@ -13,14 +13,14 @@ An interactive, real-time 3D terrain map in the style of a vintage USGS topograp
 | Go back | Click ✕ on the panel — the camera returns to where you were |
 | Cinematic flyover | Open **Tour**, pick *from* / *to*, press **▶ start tour** (drag to cancel mid-flight) |
 | Radar scan | **HUD → trigger scan** — a wave sweeps the terrain and physically lifts the surface |
-| Change location | **Terrain source → location** presets, or *Custom* + latitude/longitude, then **load location** |
+| Change location | **Terrain source → location** includes continental and regional North America presets; use *Custom* + latitude/longitude for a specific place, then **load location** |
 | Save your settings | **copy parameters** puts the full state on your clipboard as JSON |
 
 ### Terrain sources
 
-- **real world (DEM)** — fetches elevation tiles for the chosen coordinates and rebuilds the map with true landforms. Spot elevations and peak data show real values.
-  - **detail (zoom)** — z10–14: how large an area you get (z12 ≈ 28 km across, z13 ≈ 14 km)
-  - **vertical scale** — relief exaggeration; real proportions read flat at map scale, so 1.5–3 is typical
+- **real world (DEM)** — starts with a continent-scale North America view and includes presets for the USA, Canada, Alaska, Mexico, the Rockies, and landmark-scale terrain. Spot elevations and peak data show real values.
+  - **detail (zoom)** — z3 shows most of North America; increasing the zoom progressively narrows the mapped area (z12 ≈ 28 km across)
+  - **vertical scale** — relief exaggeration; continental views need a much larger value than local views, so presets select an appropriate value automatically
 - **procedural noise** — seeded multi-octave simplex terrain with a hovering monolith and an excavated instrument basin. Every knob (octaves, warp, amplitude…) is live.
 
 ### Parameter folders

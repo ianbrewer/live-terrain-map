@@ -154,6 +154,7 @@ if (uScanT >= 0.0) {
     this.mesh.receiveShadow = true
     this.mesh.castShadow = true
     this.dem = null // real-world heightfield, set via setDem()
+    this.seaLevel = 0
     this.rebuild(params)
     this.rebuildRoughness(params)
   }
@@ -172,6 +173,7 @@ if (uScanT >= 0.0) {
     const dem = this.dem
     const scale = (TERRAIN_SIZE / dem.extentMeters) * params.demExaggeration
     const meanM = dem.meanM
+    this.seaLevel = -meanM * scale
     this._h2ft = (h) => Math.round((h / scale + meanM) * 3.28084)
 
     const sDetail = new Simplex2(mulberry32(params.seed))
