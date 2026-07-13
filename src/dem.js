@@ -6,6 +6,7 @@ const TILE_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/ter
 const TILE_PX = 256
 
 export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
+  if (tilesAcross < 1 || tilesAcross % 2 === 0) throw new Error('tilesAcross must be a positive odd number')
   const n = 2 ** zoom
   const latRad = (lat * Math.PI) / 180
   const cx = Math.floor(((lon + 180) / 360) * n)
@@ -16,6 +17,10 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = sizePx
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  // Terrarium encoding for 0 m. This also makes out-of-range polar tile rows
+  // decode as sea level instead of the format's -32768 m black value.
+  ctx.fillStyle = 'rgb(128, 0, 0)'
+  ctx.fillRect(0, 0, sizePx, sizePx)
 
   const jobs = []
   for (let dy = -half; dy <= half; dy++) {
@@ -61,6 +66,7 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
     lat,
     lon,
     zoom,
+    tilesAcross,
   }
 }
 

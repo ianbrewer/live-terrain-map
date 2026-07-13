@@ -19,7 +19,8 @@ An interactive, real-time 3D terrain map of **North America** in the style of a 
 ### Terrain sources
 
 - **real world (DEM)** — starts with a continent-scale North America view and includes presets for the USA, Canada, Alaska, Mexico, the Rockies, and landmark-scale terrain. Spot elevations and peak data show real values.
-  - **detail (zoom)** — z3 shows most of North America; increasing the zoom progressively narrows the mapped area (z12 ≈ 28 km across)
+  - **detail (zoom)** — z4 with a 7×7 tile mosaic shows North America at more than twice the previous source resolution; increasing zoom narrows the mapped area while revealing finer landforms
+  - **map width (tiles)** — controls how many source tiles are stitched into the current view; state and regional presets use wider, higher-resolution mosaics automatically
   - **vertical scale** — relief exaggeration; continental views need a much larger value than local views, so presets select an appropriate value automatically
 - **procedural noise** — seeded multi-octave simplex terrain with a hovering monolith and an excavated instrument basin. Every knob (octaves, warp, amplitude…) is live.
 

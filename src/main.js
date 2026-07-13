@@ -29,27 +29,30 @@ import { loadDem } from './dem.js'
 // Each preset chooses a useful map scale as well as a center point. Low zooms
 // cover the continent; higher zooms progressively reveal local landforms.
 const DEM_PRESETS = {
-  'North America': { lat: 45, lon: -105, zoom: 3, exaggeration: 65 },
-  'Western USA': { lat: 39, lon: -112, zoom: 5, exaggeration: 18 },
-  'Eastern USA': { lat: 38, lon: -82, zoom: 5, exaggeration: 24 },
-  Alaska: { lat: 64, lon: -151, zoom: 5, exaggeration: 18 },
-  Canada: { lat: 56, lon: -106, zoom: 4, exaggeration: 32 },
-  Mexico: { lat: 23.6, lon: -102.5, zoom: 5, exaggeration: 22 },
-  'Rocky Mountains': { lat: 44, lon: -110, zoom: 7, exaggeration: 6 },
-  'Grand Canyon': { lat: 36.0997, lon: -112.1124, zoom: 12, exaggeration: 1.6 },
-  'Monument Valley': { lat: 36.998, lon: -110.0984, zoom: 12, exaggeration: 1.6 },
-  'Death Valley': { lat: 36.2679, lon: -116.8253, zoom: 12, exaggeration: 1.6 },
+  'North America · continent': { lat: 45, lon: -105, zoom: 4, tiles: 7, exaggeration: 42 },
+  'Western USA · region': { lat: 39, lon: -112, zoom: 6, tiles: 5, exaggeration: 13 },
+  'Eastern USA · region': { lat: 38, lon: -82, zoom: 6, tiles: 5, exaggeration: 18 },
+  'California · state': { lat: 37.15, lon: -119.6, zoom: 7, tiles: 5, exaggeration: 8 },
+  'Sierra Nevada · local': { lat: 37.75, lon: -119.2, zoom: 9, tiles: 5, exaggeration: 3.5 },
+  'Alaska · region': { lat: 64, lon: -151, zoom: 6, tiles: 5, exaggeration: 13 },
+  'Canada · region': { lat: 56, lon: -106, zoom: 5, tiles: 7, exaggeration: 24 },
+  'Mexico · region': { lat: 23.6, lon: -102.5, zoom: 6, tiles: 5, exaggeration: 16 },
+  'Rocky Mountains · local': { lat: 44, lon: -110, zoom: 8, tiles: 5, exaggeration: 4.5 },
+  'Grand Canyon · detail': { lat: 36.0997, lon: -112.1124, zoom: 12, tiles: 3, exaggeration: 1.6 },
+  'Monument Valley · detail': { lat: 36.998, lon: -110.0984, zoom: 12, tiles: 3, exaggeration: 1.6 },
+  'Death Valley · detail': { lat: 36.2679, lon: -116.8253, zoom: 12, tiles: 3, exaggeration: 1.6 },
   Custom: null,
 }
 
 const params = {
   // terrain source
   source: 'real',
-  demLocation: 'North America',
+  demLocation: 'North America · continent',
   demLat: 45,
   demLon: -105,
-  demZoom: 3,
-  demExaggeration: 65,
+  demZoom: 4,
+  demTilesAcross: 7,
+  demExaggeration: 42,
   seaColor: '#287fc2',
   seaOpacity: 0.42,
 
@@ -246,13 +249,12 @@ scene.add(terrain.mesh)
 
 // A depth-tested sheet at true DEM elevation 0. Terrain below sea level is
 // visible through the tint, while land rising above it remains unobscured.
-const seaMaterial = new THREE.MeshPhysicalMaterial({
+const seaMaterial = new THREE.MeshStandardMaterial({
   color: new THREE.Color(params.seaColor),
   transparent: true,
   opacity: params.seaOpacity,
   roughness: 0.28,
   metalness: 0,
-  transmission: 0.08,
   depthWrite: false,
   side: THREE.DoubleSide,
 })
@@ -603,7 +605,12 @@ async function loadRealTerrain() {
   loadingEl.textContent = 'fetching elevation tiles…'
   loadingEl.classList.remove('hidden')
   try {
-    dem = await loadDem({ lat: params.demLat, lon: params.demLon, zoom: params.demZoom })
+    dem = await loadDem({
+      lat: params.demLat,
+      lon: params.demLon,
+      zoom: params.demZoom,
+      tilesAcross: params.demTilesAcross,
+    })
     terrain.setDem(dem)
     params.source = 'real'
     gui.controllersRecursive().forEach((c) => c.updateDisplay())
@@ -688,6 +695,7 @@ fSource
     params.demLat = p.lat
     params.demLon = p.lon
     params.demZoom = p.zoom
+    params.demTilesAcross = p.tiles
     params.demExaggeration = p.exaggeration
     gui.controllersRecursive().forEach((c) => c.updateDisplay())
     if (params.source === 'real') loadRealTerrain()
@@ -697,6 +705,12 @@ latCtrl.lon = fSource.add(params, 'demLon', -170, -15, 0.0001).name('longitude')
 fSource
   .add(params, 'demZoom', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
   .name('detail (zoom)')
+  .onChange(() => {
+    if (params.source === 'real') loadRealTerrain()
+  })
+fSource
+  .add(params, 'demTilesAcross', [3, 5, 7, 9])
+  .name('map width (tiles)')
   .onChange(() => {
     if (params.source === 'real') loadRealTerrain()
   })
