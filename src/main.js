@@ -55,7 +55,7 @@ const params = {
   demTilesAcross: 7,
   demExaggeration: 42,
   seaColor: '#287fc2',
-  seaOpacity: 0.42,
+  seaOpacity: 0.85,
 
   // terrain generation
   seed: 7,
@@ -165,6 +165,7 @@ const params = {
 
 const container = document.getElementById('app')
 const loadingEl = document.getElementById('loading')
+const horizonFogEl = document.getElementById('horizon-fog')
 
 const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
@@ -186,7 +187,8 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color(params.fogColor)
 // linear fog: near/far give direct control over where the fade starts and
 // where the terrain is fully swallowed, hiding the mesh edge
-scene.fog = new THREE.Fog(new THREE.Color(params.fogColor), params.fogNear, params.fogFar)
+const terrainFog = new THREE.Fog(new THREE.Color(params.fogColor), params.fogNear, params.fogFar)
+scene.fog = terrainFog
 
 const camera = new THREE.PerspectiveCamera(params.fov, window.innerWidth / window.innerHeight, 0.5, 220)
 camera.position.set(0, 18, 19)
@@ -521,6 +523,8 @@ function applySourceMode() {
   hud3.platform.visible = !real
   hud2.setReticleVisible(!real)
   sea.visible = real && Boolean(terrain.dem)
+  scene.fog = real ? null : terrainFog
+  horizonFogEl.classList.toggle('hidden', !real)
 }
 
 function regenerateHud() {
@@ -600,8 +604,17 @@ window.addEventListener('pointermove', (e) => {
 
 let dem = null
 let demBusy = false
-async function loadRealTerrain() {
+async function loadRealTerrain({ resetView = false } = {}) {
   if (demBusy) return
+  if (resetView) {
+    tween.active = false
+    tour.active = false
+    returnPose.saved = false
+    camera.position.copy(HOME.pos)
+    camera.up.set(0, 1, 0)
+    controls.target.copy(HOME.target)
+    controls.update()
+  }
   demBusy = true
   loadingEl.textContent = 'fetching elevation tiles…'
   loadingEl.classList.remove('hidden')
@@ -683,7 +696,7 @@ fSource
   .add(params, 'source', { 'procedural noise': 'noise', 'real world (DEM)': 'real' })
   .name('source')
   .onChange((v) => {
-    if (v === 'real') loadRealTerrain()
+    if (v === 'real') loadRealTerrain({ resetView: true })
     else regenerateTerrain()
   })
 const latCtrl = { lat: null, lon: null }
@@ -699,7 +712,7 @@ fSource
     params.demTilesAcross = p.tiles
     params.demExaggeration = p.exaggeration
     gui.controllersRecursive().forEach((c) => c.updateDisplay())
-    if (params.source === 'real') loadRealTerrain()
+    if (params.source === 'real') loadRealTerrain({ resetView: true })
   })
 latCtrl.lat = fSource.add(params, 'demLat', -85, 85, 0.0001).name('latitude')
 latCtrl.lon = fSource.add(params, 'demLon', -180, 180, 0.0001).name('longitude')
@@ -723,7 +736,7 @@ fSource
   })
 fSource.addColor(params, 'seaColor').name('sea color').onChange((v) => seaMaterial.color.set(v))
 fSource.add(params, 'seaOpacity', 0, 0.85, 0.01).name('sea opacity').onChange((v) => (seaMaterial.opacity = v))
-fSource.add({ load: () => loadRealTerrain() }, 'load').name('load location ⤓')
+fSource.add({ load: () => loadRealTerrain({ resetView: true }) }, 'load').name('load location ⤓')
 
 const fTerrain = gui.addFolder('Terrain')
 fTerrain.add(params, 'seed', 1, 9999, 1).onFinishChange(regenerateTerrain)
@@ -821,11 +834,16 @@ fLook.add(params, 'contrast', -0.2, 0.5, 0.01).onChange((v) => (contrastFx.unifo
 fLook.add(params, 'saturation', -1, 0, 0.02).onChange((v) => (hueSat.saturation = v))
 fLook.add(params, 'vignette', 0, 1, 0.02).onChange((v) => (vignette.darkness = v))
 fLook.add(params, 'grain', 0, 0.5, 0.01).onChange((v) => (grain.blendMode.opacity.value = v))
-fLook.add(params, 'fogNear', 5, 60, 0.5).name('fog start').onChange((v) => (scene.fog.near = v))
-fLook.add(params, 'fogFar', 15, 90, 0.5).name('fog end').onChange((v) => (scene.fog.far = v))
+fLook.add(params, 'fogNear', 5, 60, 0.5).name('fog start').onChange((v) => (terrainFog.near = v))
+fLook.add(params, 'fogFar', 15, 90, 0.5).name('fog end').onChange((v) => (terrainFog.far = v))
 fLook.addColor(params, 'fogColor').onChange((v) => {
-  scene.fog.color.set(v)
+  terrainFog.color.set(v)
   scene.background.set(v)
+  const c = new THREE.Color(v)
+  document.documentElement.style.setProperty(
+    '--horizon-fog-rgb',
+    `${Math.round(c.r * 255)} ${Math.round(c.g * 255)} ${Math.round(c.b * 255)}`
+  )
 })
 fLook.add(params, 'surveyLines').name('survey circles').onChange((v) => (hud3.lines.visible = v))
 
