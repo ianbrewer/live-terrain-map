@@ -13,12 +13,12 @@ An interactive, real-time 3D terrain map of **North America** in the style of a 
 | Go back | Click ✕ on the panel — the camera returns to where you were |
 | Cinematic flyover | Open **Tour**, pick *from* / *to*, press **▶ start tour** (drag to cancel mid-flight) |
 | Radar scan | **HUD → trigger scan** — a wave sweeps the terrain and physically lifts the surface |
-| Change location | **Terrain source → location** includes North America and Western Europe views plus regional presets; use *Custom* + latitude/longitude for a specific place, then **load location** |
+| Change location | **Terrain source → location** includes North America, Europe, China, Australia, Africa, and regional views; use *Custom* + latitude/longitude for a specific place, then **load location** |
 | Save your settings | **copy parameters** puts the full state on your clipboard as JSON |
 
 ### Terrain sources
 
-- **real world (DEM)** — starts with a continent-scale North America view and includes a preloaded Western Europe mosaic plus presets for the USA, Canada, Alaska, Mexico, the Rockies, and landmark-scale terrain. Spot elevations and peak data show real values.
+- **real world (DEM)** — starts with a continent-scale North America view and includes preconfigured mosaics for Europe, China, Australia, Africa, the USA, Canada, Alaska, Mexico, the Rockies, and landmark-scale terrain. Spot elevations and peak data show real values.
   - **detail (zoom)** — z4 with a 7×7 tile mosaic shows North America at more than twice the previous source resolution; increasing zoom narrows the mapped area while revealing finer landforms
   - **map width (tiles)** — controls how many source tiles are stitched into the current view; state and regional presets use wider, higher-resolution mosaics automatically
   - **vertical scale** — relief exaggeration; continental views need a much larger value than local views, so presets select an appropriate value automatically

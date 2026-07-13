@@ -30,7 +30,11 @@ import { loadDem } from './dem.js'
 // cover the continent; higher zooms progressively reveal local landforms.
 const DEM_PRESETS = {
   'North America · continent': { lat: 45, lon: -105, zoom: 4, tiles: 7, exaggeration: 42 },
+  'Europe · continent': { lat: 53, lon: 16, zoom: 5, tiles: 7, exaggeration: 18 },
   'Western Europe · region': { lat: 52, lon: 4, zoom: 5, tiles: 5, exaggeration: 13 },
+  'China · country': { lat: 35, lon: 104, zoom: 5, tiles: 7, exaggeration: 24 },
+  'Australia · country': { lat: -25, lon: 134, zoom: 5, tiles: 7, exaggeration: 27 },
+  'Africa · continent': { lat: 2, lon: 20, zoom: 4, tiles: 5, exaggeration: 42 },
   'Western USA · region': { lat: 39, lon: -112, zoom: 6, tiles: 5, exaggeration: 13 },
   'Eastern USA · region': { lat: 38, lon: -82, zoom: 6, tiles: 5, exaggeration: 18 },
   'California · state': { lat: 37.15, lon: -119.6, zoom: 7, tiles: 5, exaggeration: 8 },
