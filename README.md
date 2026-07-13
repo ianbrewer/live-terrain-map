@@ -2,7 +2,7 @@
 
 An interactive, real-time 3D terrain map of **North America** in the style of a vintage USGS topographic sheet, crossed with a sci-fi FUI overlay. Explore the continent at a broad scale, jump into regional views, or enter North American coordinates for a detailed local map. The viewer includes contour lines, hypsometric tinting, survey grids, spot elevations, clickable peak markers, radar scans, and cinematic camera tours.
 
-**Live demo:** https://ianbrewer.github.io/monolith-terrain/
+**Live demo:** https://ianbrewer.github.io/live-terrain-map/
 
 ## How to use
 
