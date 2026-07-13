@@ -30,6 +30,7 @@ import { loadDem } from './dem.js'
 // cover the continent; higher zooms progressively reveal local landforms.
 const DEM_PRESETS = {
   'North America · continent': { lat: 45, lon: -105, zoom: 4, tiles: 7, exaggeration: 42 },
+  'Western Europe · region': { lat: 52, lon: 4, zoom: 5, tiles: 5, exaggeration: 13 },
   'Western USA · region': { lat: 39, lon: -112, zoom: 6, tiles: 5, exaggeration: 13 },
   'Eastern USA · region': { lat: 38, lon: -82, zoom: 6, tiles: 5, exaggeration: 18 },
   'California · state': { lat: 37.15, lon: -119.6, zoom: 7, tiles: 5, exaggeration: 8 },
@@ -700,8 +701,8 @@ fSource
     gui.controllersRecursive().forEach((c) => c.updateDisplay())
     if (params.source === 'real') loadRealTerrain()
   })
-latCtrl.lat = fSource.add(params, 'demLat', 7, 84, 0.0001).name('latitude')
-latCtrl.lon = fSource.add(params, 'demLon', -170, -15, 0.0001).name('longitude')
+latCtrl.lat = fSource.add(params, 'demLat', -85, 85, 0.0001).name('latitude')
+latCtrl.lon = fSource.add(params, 'demLon', -180, 180, 0.0001).name('longitude')
 fSource
   .add(params, 'demZoom', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
   .name('detail (zoom)')
