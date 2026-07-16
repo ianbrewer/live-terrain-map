@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import GUI from 'lil-gui'
 import {
   EffectComposer,
   RenderPass,
@@ -17,7 +16,7 @@ import {
   Effect,
   BlendFunction,
 } from 'postprocessing'
-import { Terrain } from './terrain.js'
+import { Terrain, TERRAIN_SIZE } from './terrain.js'
 import { createCone } from './cone.js'
 import { createLabels, disposeLabels } from './labels.js'
 import { createHud3D, findPois } from './hud3d.js'
@@ -26,25 +25,50 @@ import { loadDem } from './dem.js'
 
 // ------------------------------------------------------------------ params
 
+// Each preset chooses a useful map scale as well as a center point. Low zooms
+// cover the continent; higher zooms progressively reveal local landforms.
 const DEM_PRESETS = {
-  'Monument Valley': [36.998, -110.0984],
-  'Grand Canyon': [36.0997, -112.1124],
-  Matterhorn: [45.9766, 7.6585],
-  'Mount Fuji': [35.3606, 138.7274],
-  'Death Valley': [36.2679, -116.8253],
-  'Everest Massif': [27.9881, 86.925],
-  Landmannalaugar: [63.983, -19.056],
+  'North America · continent': { lat: 45, lon: -105, zoom: 4, tiles: 7, exaggeration: 42 },
+  'Europe · continent': { lat: 53, lon: 16, zoom: 5, tiles: 7, exaggeration: 18 },
+  'Western Europe · region': { lat: 52, lon: 4, zoom: 5, tiles: 5, exaggeration: 13 },
+  'China · country': { lat: 35, lon: 104, zoom: 5, tiles: 7, exaggeration: 24 },
+  'Australia · country': { lat: -25, lon: 134, zoom: 5, tiles: 7, exaggeration: 27 },
+  'Africa · continent': { lat: 2, lon: 20, zoom: 4, tiles: 5, exaggeration: 42 },
+  'Western USA · region': { lat: 39, lon: -112, zoom: 6, tiles: 5, exaggeration: 13 },
+  'Eastern USA · region': { lat: 38, lon: -82, zoom: 6, tiles: 5, exaggeration: 18 },
+  'California · state': { lat: 37.15, lon: -119.6, zoom: 7, tiles: 5, exaggeration: 8 },
+  'Sierra Nevada · local': { lat: 37.75, lon: -119.2, zoom: 9, tiles: 5, exaggeration: 3.5 },
+  'Alaska · region': { lat: 64, lon: -151, zoom: 6, tiles: 5, exaggeration: 13 },
+  'Canada · region': { lat: 56, lon: -106, zoom: 5, tiles: 7, exaggeration: 24 },
+  'Mexico · region': { lat: 23.6, lon: -102.5, zoom: 6, tiles: 5, exaggeration: 16 },
+  'Rocky Mountains · local': { lat: 44, lon: -110, zoom: 8, tiles: 5, exaggeration: 4.5 },
+  'Grand Canyon · detail': { lat: 36.0997, lon: -112.1124, zoom: 12, tiles: 3, exaggeration: 1.6 },
+  'Monument Valley · detail': { lat: 36.998, lon: -110.0984, zoom: 12, tiles: 3, exaggeration: 1.6 },
+  'Death Valley · detail': { lat: 36.2679, lon: -116.8253, zoom: 12, tiles: 3, exaggeration: 1.6 },
   Custom: null,
 }
+
+// Pick conservative defaults before allocating any GPU resources. Users can
+// still raise every setting in the Performance panel, but low-spec machines
+// should become interactive quickly instead of starting with the maximum load.
+const deviceMemory = navigator.deviceMemory || 4
+const cpuCores = navigator.hardwareConcurrency || 4
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const lowPower = reducedMotion || deviceMemory <= 4 || cpuCores <= 4
+const mediumPower = !lowPower && (deviceMemory <= 8 || cpuCores <= 8)
+const initialQuality = lowPower ? 'low' : mediumPower ? 'balanced' : 'high'
 
 const params = {
   // terrain source
   source: 'real',
-  demLocation: 'Monument Valley',
-  demLat: 36.998,
-  demLon: -110.0984,
-  demZoom: 12,
-  demExaggeration: 1.6,
+  demLocation: 'North America · continent',
+  demLat: 45,
+  demLon: -105,
+  demZoom: 4,
+  demTilesAcross: 7,
+  demExaggeration: 20,
+  seaColor: '#287fc2',
+  seaOpacity: 0.85,
 
   // terrain generation
   seed: 7,
@@ -56,7 +80,9 @@ const params = {
   warp: 2.0,
   detail: 0.0,
   detailScale: 1.9,
-  resolution: 1024,
+  // Geometry detail is more visually important here than texture resolution.
+  // Even the low tier keeps enough vertices for readable ridges and contours.
+  resolution: lowPower ? 384 : mediumPower ? 512 : 768,
 
   // surface material
   color: '#c2c2c2',
@@ -137,9 +163,11 @@ const params = {
   tourBank: 0.8,
 
   // performance
-  pixelRatio: Math.min(window.devicePixelRatio, 2),
-  shadowMode: 'dynamic',
-  shadowRes: 2048,
+  quality: initialQuality,
+  targetFps: lowPower ? 30 : 60,
+  pixelRatio: Math.min(window.devicePixelRatio, lowPower ? 1 : mediumPower ? 1.25 : 1.5),
+  shadowMode: 'static',
+  shadowRes: 1024,
 
   // light
   sunIntensity: 8.3,
@@ -154,6 +182,7 @@ const params = {
 
 const container = document.getElementById('app')
 const loadingEl = document.getElementById('loading')
+const horizonFogEl = document.getElementById('horizon-fog')
 
 const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
@@ -175,7 +204,8 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color(params.fogColor)
 // linear fog: near/far give direct control over where the fade starts and
 // where the terrain is fully swallowed, hiding the mesh edge
-scene.fog = new THREE.Fog(new THREE.Color(params.fogColor), params.fogNear, params.fogFar)
+const terrainFog = new THREE.Fog(new THREE.Color(params.fogColor), params.fogNear, params.fogFar)
+scene.fog = terrainFog
 
 const camera = new THREE.PerspectiveCamera(params.fov, window.innerWidth / window.innerHeight, 0.5, 220)
 camera.position.set(0, 18, 19)
@@ -189,17 +219,22 @@ controls.minDistance = 6
 controls.maxDistance = 60
 controls.update()
 
-// image-based lighting for believable PBR speculars
-const pmrem = new THREE.PMREMGenerator(renderer)
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+// Image-based lighting is quality-critical but its PMREM convolution does not
+// need to block tile fetching or the first paint. Build it during idle time.
 scene.environmentIntensity = params.envLight
-pmrem.dispose()
+const buildEnvironment = () => {
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  pmrem.dispose()
+}
+if ('requestIdleCallback' in window) window.requestIdleCallback(buildEnvironment, { timeout: 1000 })
+else setTimeout(buildEnvironment, 0)
 
 // ------------------------------------------------------------------ lights
 
 const sun = new THREE.DirectionalLight(0xffffff, params.sunIntensity)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.mapSize.set(params.shadowRes, params.shadowRes)
 sun.shadow.camera.left = -26
 sun.shadow.camera.right = 26
 sun.shadow.camera.top = 26
@@ -231,11 +266,31 @@ function applyShadowMode() {
   renderer.shadowMap.autoUpdate = params.shadowMode === 'dynamic'
   if (params.shadowMode === 'static') renderer.shadowMap.needsUpdate = true
 }
+applyShadowMode()
 
 // ------------------------------------------------------------------ world
 
-const terrain = new Terrain(params)
+// Real DEM data is loaded immediately below, so avoid generating and then
+// discarding a large procedural mesh during startup.
+const terrain = new Terrain(params, { deferBuild: params.source === 'real' })
 scene.add(terrain.mesh)
+
+// A depth-tested sheet at true DEM elevation 0. Terrain below sea level is
+// visible through the tint, while land rising above it remains unobscured.
+const seaMaterial = new THREE.MeshStandardMaterial({
+  color: new THREE.Color(params.seaColor),
+  transparent: true,
+  opacity: params.seaOpacity,
+  roughness: 0.28,
+  metalness: 0,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+})
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE), seaMaterial)
+sea.rotation.x = -Math.PI / 2
+sea.receiveShadow = true
+sea.renderOrder = 2
+scene.add(sea)
 
 const cone = createCone()
 scene.add(cone.group)
@@ -492,6 +547,9 @@ function applySourceMode() {
   cone.group.visible = !real
   hud3.platform.visible = !real
   hud2.setReticleVisible(!real)
+  sea.visible = real && Boolean(terrain.dem)
+  scene.fog = real ? null : terrainFog
+  horizonFogEl.classList.toggle('hidden', !real)
 }
 
 function regenerateHud() {
@@ -571,16 +629,30 @@ window.addEventListener('pointermove', (e) => {
 
 let dem = null
 let demBusy = false
-async function loadRealTerrain() {
+async function loadRealTerrain({ resetView = false } = {}) {
   if (demBusy) return
+  if (resetView) {
+    tween.active = false
+    tour.active = false
+    returnPose.saved = false
+    camera.position.copy(HOME.pos)
+    camera.up.set(0, 1, 0)
+    controls.target.copy(HOME.target)
+    controls.update()
+  }
   demBusy = true
   loadingEl.textContent = 'fetching elevation tiles…'
   loadingEl.classList.remove('hidden')
   try {
-    dem = await loadDem({ lat: params.demLat, lon: params.demLon, zoom: params.demZoom })
+    dem = await loadDem({
+      lat: params.demLat,
+      lon: params.demLon,
+      zoom: params.demZoom,
+      tilesAcross: params.demTilesAcross,
+    })
     terrain.setDem(dem)
     params.source = 'real'
-    gui.controllersRecursive().forEach((c) => c.updateDisplay())
+    gui?.controllersRecursive().forEach((c) => c.updateDisplay())
     loadingEl.textContent = 'generating terrain…'
     regenerateTerrain()
   } catch (err) {
@@ -605,6 +677,9 @@ function regenerateTerrain() {
     setTimeout(() => {
       terrain.rebuild(params)
       terrain.rebuildRoughness(params)
+      sea.position.y = terrain.seaLevel
+      seaMaterial.color.set(params.seaColor)
+      seaMaterial.opacity = params.seaOpacity
       regenerateLabels()
       regenerateHud()
       if (params.shadowMode === 'static') renderer.shadowMap.needsUpdate = true
@@ -616,7 +691,10 @@ function regenerateTerrain() {
 
 // ------------------------------------------------------------------ GUI
 
-const gui = new GUI({ title: 'EXPERIMENT / 001' })
+let gui = null
+async function initGui() {
+const { default: GUI } = await import('lil-gui')
+gui = new GUI({ title: 'EXPERIMENT / 001' })
 
 const copyCtrl = gui
   .add(
@@ -646,7 +724,7 @@ fSource
   .add(params, 'source', { 'procedural noise': 'noise', 'real world (DEM)': 'real' })
   .name('source')
   .onChange((v) => {
-    if (v === 'real') loadRealTerrain()
+    if (v === 'real') loadRealTerrain({ resetView: true })
     else regenerateTerrain()
   })
 const latCtrl = { lat: null, lon: null }
@@ -656,27 +734,37 @@ fSource
   .onChange((name) => {
     const p = DEM_PRESETS[name]
     if (!p) return // Custom: use the lat/lon fields below
-    params.demLat = p[0]
-    params.demLon = p[1]
-    latCtrl.lat.updateDisplay()
-    latCtrl.lon.updateDisplay()
-    if (params.source === 'real') loadRealTerrain()
+    params.demLat = p.lat
+    params.demLon = p.lon
+    params.demZoom = p.zoom
+    params.demTilesAcross = p.tiles
+    params.demExaggeration = p.exaggeration
+    gui.controllersRecursive().forEach((c) => c.updateDisplay())
+    if (params.source === 'real') loadRealTerrain({ resetView: true })
   })
 latCtrl.lat = fSource.add(params, 'demLat', -85, 85, 0.0001).name('latitude')
 latCtrl.lon = fSource.add(params, 'demLon', -180, 180, 0.0001).name('longitude')
 fSource
-  .add(params, 'demZoom', [10, 11, 12, 13, 14])
+  .add(params, 'demZoom', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
   .name('detail (zoom)')
   .onChange(() => {
     if (params.source === 'real') loadRealTerrain()
   })
 fSource
-  .add(params, 'demExaggeration', 0.5, 5, 0.1)
+  .add(params, 'demTilesAcross', [3, 5, 7, 9])
+  .name('map width (tiles)')
+  .onChange(() => {
+    if (params.source === 'real') loadRealTerrain()
+  })
+fSource
+  .add(params, 'demExaggeration', 0.5, 100, 0.5)
   .name('vertical scale')
   .onFinishChange(() => {
     if (params.source === 'real') regenerateTerrain()
   })
-fSource.add({ load: () => loadRealTerrain() }, 'load').name('load location ⤓')
+fSource.addColor(params, 'seaColor').name('sea color').onChange((v) => seaMaterial.color.set(v))
+fSource.add(params, 'seaOpacity', 0, 0.85, 0.01).name('sea opacity').onChange((v) => (seaMaterial.opacity = v))
+fSource.add({ load: () => loadRealTerrain({ resetView: true }) }, 'load').name('load location ⤓')
 
 const fTerrain = gui.addFolder('Terrain')
 fTerrain.add(params, 'seed', 1, 9999, 1).onFinishChange(regenerateTerrain)
@@ -774,11 +862,16 @@ fLook.add(params, 'contrast', -0.2, 0.5, 0.01).onChange((v) => (contrastFx.unifo
 fLook.add(params, 'saturation', -1, 0, 0.02).onChange((v) => (hueSat.saturation = v))
 fLook.add(params, 'vignette', 0, 1, 0.02).onChange((v) => (vignette.darkness = v))
 fLook.add(params, 'grain', 0, 0.5, 0.01).onChange((v) => (grain.blendMode.opacity.value = v))
-fLook.add(params, 'fogNear', 5, 60, 0.5).name('fog start').onChange((v) => (scene.fog.near = v))
-fLook.add(params, 'fogFar', 15, 90, 0.5).name('fog end').onChange((v) => (scene.fog.far = v))
+fLook.add(params, 'fogNear', 5, 60, 0.5).name('fog start').onChange((v) => (terrainFog.near = v))
+fLook.add(params, 'fogFar', 15, 90, 0.5).name('fog end').onChange((v) => (terrainFog.far = v))
 fLook.addColor(params, 'fogColor').onChange((v) => {
-  scene.fog.color.set(v)
+  terrainFog.color.set(v)
   scene.background.set(v)
+  const c = new THREE.Color(v)
+  document.documentElement.style.setProperty(
+    '--horizon-fog-rgb',
+    `${Math.round(c.r * 255)} ${Math.round(c.g * 255)} ${Math.round(c.b * 255)}`
+  )
 })
 fLook.add(params, 'surveyLines').name('survey circles').onChange((v) => (hud3.lines.visible = v))
 
@@ -868,6 +961,7 @@ fPerf
     renderer.setPixelRatio(v)
     composer.setSize(window.innerWidth, window.innerHeight)
   })
+fPerf.add(params, 'targetFps', [30, 45, 60]).name('frame rate')
 fPerf.add(params, 'shadowMode', ['dynamic', 'static', 'off']).name('shadows').onChange(applyShadowMode)
 fPerf
   .add(params, 'shadowRes', [1024, 2048, 4096])
@@ -906,6 +1000,10 @@ fHud.close()
 fMotion.close()
 fPerf.close()
 fLight.close()
+}
+
+// Controls are useful, but not a prerequisite for the first rendered frame.
+void initGui()
 
 // ------------------------------------------------------------------ loop
 
@@ -916,10 +1014,21 @@ window.__exp = { scene, camera, controls, params, terrain, loadRealTerrain, get 
 if (params.source === 'real') loadRealTerrain()
 
 const clock = new THREE.Clock()
+let lastFrameTime = 0
+let frameDt = 0
 
-function tick() {
+function tick(now = 0) {
   requestAnimationFrame(tick)
-  const dt = Math.min(clock.getDelta(), 0.05)
+  if (document.hidden) {
+    clock.getDelta()
+    return
+  }
+  frameDt += clock.getDelta()
+  const minFrameTime = 1000 / params.targetFps
+  if (now - lastFrameTime < minFrameTime) return
+  lastFrameTime = now - ((now - lastFrameTime) % minFrameTime)
+  const dt = Math.min(frameDt, 0.05)
+  frameDt = 0
   const t = clock.elapsedTime
 
   // cinematic tour: arc-length uniform speed + trapezoid profile + damped gimbal
