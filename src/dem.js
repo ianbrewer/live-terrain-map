@@ -35,7 +35,10 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
             return r.blob()
           })
           .then(createImageBitmap)
-          .then((img) => ctx.drawImage(img, (dx + half) * TILE_PX, (dy + half) * TILE_PX))
+          .then((img) => {
+            ctx.drawImage(img, (dx + half) * TILE_PX, (dy + half) * TILE_PX)
+            img.close()
+          })
       )
     }
   }

@@ -49,6 +49,16 @@ const DEM_PRESETS = {
   Custom: null,
 }
 
+// Pick conservative defaults before allocating any GPU resources. Users can
+// still raise every setting in the Performance panel, but low-spec machines
+// should become interactive quickly instead of starting with the maximum load.
+const deviceMemory = navigator.deviceMemory || 4
+const cpuCores = navigator.hardwareConcurrency || 4
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const lowPower = reducedMotion || deviceMemory <= 4 || cpuCores <= 4
+const mediumPower = !lowPower && (deviceMemory <= 8 || cpuCores <= 8)
+const initialQuality = lowPower ? 'low' : mediumPower ? 'balanced' : 'high'
+
 const params = {
   // terrain source
   source: 'real',
@@ -57,7 +67,7 @@ const params = {
   demLon: -105,
   demZoom: 4,
   demTilesAcross: 7,
-  demExaggeration: 42,
+  demExaggeration: 20,
   seaColor: '#287fc2',
   seaOpacity: 0.85,
 
@@ -71,7 +81,9 @@ const params = {
   warp: 2.0,
   detail: 0.0,
   detailScale: 1.9,
-  resolution: 1024,
+  // Geometry detail is more visually important here than texture resolution.
+  // Even the low tier keeps enough vertices for readable ridges and contours.
+  resolution: lowPower ? 384 : mediumPower ? 512 : 768,
 
   // surface material
   color: '#c2c2c2',
@@ -152,9 +164,11 @@ const params = {
   tourBank: 0.8,
 
   // performance
-  pixelRatio: Math.min(window.devicePixelRatio, 2),
-  shadowMode: 'dynamic',
-  shadowRes: 2048,
+  quality: initialQuality,
+  targetFps: lowPower ? 30 : 60,
+  pixelRatio: Math.min(window.devicePixelRatio, lowPower ? 1 : mediumPower ? 1.25 : 1.5),
+  shadowMode: 'static',
+  shadowRes: 1024,
 
   // light
   sunIntensity: 8.3,
@@ -216,7 +230,7 @@ pmrem.dispose()
 
 const sun = new THREE.DirectionalLight(0xffffff, params.sunIntensity)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.mapSize.set(params.shadowRes, params.shadowRes)
 sun.shadow.camera.left = -26
 sun.shadow.camera.right = 26
 sun.shadow.camera.top = 26
@@ -248,10 +262,13 @@ function applyShadowMode() {
   renderer.shadowMap.autoUpdate = params.shadowMode === 'dynamic'
   if (params.shadowMode === 'static') renderer.shadowMap.needsUpdate = true
 }
+applyShadowMode()
 
 // ------------------------------------------------------------------ world
 
-const terrain = new Terrain(params)
+// Real DEM data is loaded immediately below, so avoid generating and then
+// discarding a large procedural mesh during startup.
+const terrain = new Terrain(params, { deferBuild: params.source === 'real' })
 scene.add(terrain.mesh)
 
 // A depth-tested sheet at true DEM elevation 0. Terrain below sea level is
@@ -937,6 +954,7 @@ fPerf
     renderer.setPixelRatio(v)
     composer.setSize(window.innerWidth, window.innerHeight)
   })
+fPerf.add(params, 'targetFps', [30, 45, 60]).name('frame rate')
 fPerf.add(params, 'shadowMode', ['dynamic', 'static', 'off']).name('shadows').onChange(applyShadowMode)
 fPerf
   .add(params, 'shadowRes', [1024, 2048, 4096])
@@ -985,10 +1003,21 @@ window.__exp = { scene, camera, controls, params, terrain, loadRealTerrain, get 
 if (params.source === 'real') loadRealTerrain()
 
 const clock = new THREE.Clock()
+let lastFrameTime = 0
+let frameDt = 0
 
-function tick() {
+function tick(now = 0) {
   requestAnimationFrame(tick)
-  const dt = Math.min(clock.getDelta(), 0.05)
+  if (document.hidden) {
+    clock.getDelta()
+    return
+  }
+  frameDt += clock.getDelta()
+  const minFrameTime = 1000 / params.targetFps
+  if (now - lastFrameTime < minFrameTime) return
+  lastFrameTime = now - ((now - lastFrameTime) % minFrameTime)
+  const dt = Math.min(frameDt, 0.05)
+  frameDt = 0
   const t = clock.elapsedTime
 
   // cinematic tour: arc-length uniform speed + trapezoid profile + damped gimbal

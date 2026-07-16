@@ -10,7 +10,7 @@ export const FLOOR_Y = -0.35
 // CPU-generated terrain: multi-scale FBM + ridged multifractal + domain warping,
 // with real vertex normals so PBR lighting and DOF read the actual relief.
 export class Terrain {
-  constructor(params) {
+  constructor(params, { deferBuild = false } = {}) {
     this.material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(params.color),
       roughness: 1, // actual roughness baked into the roughness map
@@ -155,8 +155,16 @@ if (uScanT >= 0.0) {
     this.mesh.castShadow = true
     this.dem = null // real-world heightfield, set via setDem()
     this.seaLevel = 0
-    this.rebuild(params)
-    this.rebuildRoughness(params)
+    this.sample = () => 0
+    if (deferBuild) {
+      const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 1, 1)
+      geo.rotateX(-Math.PI / 2)
+      this.mesh.geometry.dispose()
+      this.mesh.geometry = geo
+    } else {
+      this.rebuild(params)
+      this.rebuildRoughness(params)
+    }
   }
 
   setDem(dem) {
@@ -330,7 +338,9 @@ if (uScanT >= 0.0) {
   // Noise-driven roughness map (green channel is what three.js reads) + bump map
   // reused for micro relief that's finer than the vertex grid.
   rebuildRoughness(params) {
-    const size = 512
+    // 256² is ample for repeated micro-detail and cuts generation time and
+    // texture memory to one quarter of the previous 512² maps.
+    const size = 256
     const rng = mulberry32(params.seed + 777)
     const s = new Simplex2(rng)
     const data = new Uint8Array(size * size * 4)
