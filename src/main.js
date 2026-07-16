@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import GUI from 'lil-gui'
 import {
   EffectComposer,
   RenderPass,
@@ -220,11 +219,16 @@ controls.minDistance = 6
 controls.maxDistance = 60
 controls.update()
 
-// image-based lighting for believable PBR speculars
-const pmrem = new THREE.PMREMGenerator(renderer)
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+// Image-based lighting is quality-critical but its PMREM convolution does not
+// need to block tile fetching or the first paint. Build it during idle time.
 scene.environmentIntensity = params.envLight
-pmrem.dispose()
+const buildEnvironment = () => {
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  pmrem.dispose()
+}
+if ('requestIdleCallback' in window) window.requestIdleCallback(buildEnvironment, { timeout: 1000 })
+else setTimeout(buildEnvironment, 0)
 
 // ------------------------------------------------------------------ lights
 
@@ -648,7 +652,7 @@ async function loadRealTerrain({ resetView = false } = {}) {
     })
     terrain.setDem(dem)
     params.source = 'real'
-    gui.controllersRecursive().forEach((c) => c.updateDisplay())
+    gui?.controllersRecursive().forEach((c) => c.updateDisplay())
     loadingEl.textContent = 'generating terrain…'
     regenerateTerrain()
   } catch (err) {
@@ -687,7 +691,10 @@ function regenerateTerrain() {
 
 // ------------------------------------------------------------------ GUI
 
-const gui = new GUI({ title: 'EXPERIMENT / 001' })
+let gui = null
+async function initGui() {
+const { default: GUI } = await import('lil-gui')
+gui = new GUI({ title: 'EXPERIMENT / 001' })
 
 const copyCtrl = gui
   .add(
@@ -993,6 +1000,10 @@ fHud.close()
 fMotion.close()
 fPerf.close()
 fLight.close()
+}
+
+// Controls are useful, but not a prerequisite for the first rendered frame.
+void initGui()
 
 // ------------------------------------------------------------------ loop
 

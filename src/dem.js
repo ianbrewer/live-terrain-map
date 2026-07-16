@@ -4,6 +4,64 @@
 
 const TILE_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`
 const TILE_PX = 256
+const DEM_CACHE_DB = 'monolith-terrain'
+const DEM_CACHE_STORE = 'dem-v1'
+const DEM_CACHE_LIMIT = 4
+const memoryCache = new Map()
+
+function openDemCache() {
+  if (!('indexedDB' in globalThis)) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const request = indexedDB.open(DEM_CACHE_DB, 1)
+    request.onupgradeneeded = () => request.result.createObjectStore(DEM_CACHE_STORE, { keyPath: 'key' })
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => resolve(null)
+  })
+}
+
+async function readCachedDem(key) {
+  if (memoryCache.has(key)) return memoryCache.get(key)
+  const db = await openDemCache()
+  if (!db) return null
+  return new Promise((resolve) => {
+    const request = db.transaction(DEM_CACHE_STORE, 'readonly').objectStore(DEM_CACHE_STORE).get(key)
+    request.onsuccess = () => {
+      const entry = request.result
+      if (entry?.dem?.data instanceof Float32Array) {
+        memoryCache.set(key, entry.dem)
+        resolve(entry.dem)
+      }
+      else if (entry?.dem?.data) {
+        entry.dem.data = new Float32Array(entry.dem.data)
+        memoryCache.set(key, entry.dem)
+        resolve(entry.dem)
+      } else resolve(null)
+      db.close()
+    }
+    request.onerror = () => {
+      db.close()
+      resolve(null)
+    }
+  })
+}
+
+async function writeCachedDem(key, dem) {
+  memoryCache.set(key, dem)
+  const db = await openDemCache()
+  if (!db) return
+  await new Promise((resolve) => {
+    const tx = db.transaction(DEM_CACHE_STORE, 'readwrite')
+    const store = tx.objectStore(DEM_CACHE_STORE)
+    store.put({ key, savedAt: Date.now(), dem })
+    const all = store.getAll()
+    all.onsuccess = () => {
+      const stale = all.result.sort((a, b) => b.savedAt - a.savedAt).slice(DEM_CACHE_LIMIT)
+      stale.forEach((entry) => store.delete(entry.key))
+    }
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve()
+  })
+  db.close()
+}
 
 export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
   if (tilesAcross < 1 || tilesAcross % 2 === 0) throw new Error('tilesAcross must be a positive odd number')
@@ -11,6 +69,9 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
   const latRad = (lat * Math.PI) / 180
   const cx = Math.floor(((lon + 180) / 360) * n)
   const cy = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n)
+  const cacheKey = `${zoom}/${cx}/${cy}/${tilesAcross}/${lat.toFixed(5)}/${lon.toFixed(5)}`
+  const cached = await readCachedDem(cacheKey)
+  if (cached) return cached
 
   const half = Math.floor(tilesAcross / 2)
   const sizePx = tilesAcross * TILE_PX
@@ -58,7 +119,7 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
   }
 
   const metersPerPixel = (156543.03392 * Math.cos(latRad)) / 2 ** zoom
-  return {
+  const dem = {
     data,
     size: sizePx,
     metersPerPixel,
@@ -71,6 +132,9 @@ export async function loadDem({ lat, lon, zoom, tilesAcross = 3 }) {
     zoom,
     tilesAcross,
   }
+  // Cache failures (private mode, quota limits) must never block the terrain.
+  void writeCachedDem(cacheKey, dem).catch(() => {})
+  return dem
 }
 
 // bilinear sample of the height grid at fractional pixel coords

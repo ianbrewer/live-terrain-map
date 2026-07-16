@@ -102,6 +102,12 @@ export function createHud2D({ onSelectPoi, onDeselect, onScan }) {
   let acc = 0
   let reticleOn = true
 
+  // Avoid invalidating styles when projection rounds to the same displayed
+  // pixel. This is common while the camera is still or damping very slowly.
+  function setStyle(node, property, value) {
+    if (node.style[property] !== value) node.style[property] = value
+  }
+
   return {
     root,
     setPois,
@@ -133,8 +139,8 @@ export function createHud2D({ onSelectPoi, onDeselect, onScan }) {
       // anchored: reticle on the cone
       if (reticleOn) {
         project(camera, w, h, data.conePoint, pos)
-        reticle.style.transform = `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px)`
-        reticle.style.opacity = pos.visible ? 1 : 0
+        setStyle(reticle, 'transform', `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px)`)
+        setStyle(reticle, 'opacity', pos.visible ? '1' : '0')
       }
 
       // anchored: POI markers
@@ -142,8 +148,8 @@ export function createHud2D({ onSelectPoi, onDeselect, onScan }) {
         const m = poiEls[i]
         if (!m) return
         project(camera, w, h, p.top, pos)
-        m.style.transform = `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px)`
-        m.style.opacity = pos.visible ? 1 : 0
+        setStyle(m, 'transform', `translate(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px)`)
+        setStyle(m, 'opacity', pos.visible ? '1' : '0')
       })
 
       // anchored: selection panel follows its marker, just below the tag
@@ -151,8 +157,8 @@ export function createHud2D({ onSelectPoi, onDeselect, onScan }) {
         project(camera, w, h, data.pois[selected].top, pos)
         const px = Math.min(Math.max(pos.x + 14, 10), w - 270)
         const py = Math.min(pos.y + 16, h - 190)
-        panel.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`
-        panel.style.opacity = pos.visible ? 1 : 0
+        setStyle(panel, 'transform', `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`)
+        setStyle(panel, 'opacity', pos.visible ? '1' : '0')
       }
 
       // throttled text refresh

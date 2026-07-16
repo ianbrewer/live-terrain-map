@@ -338,6 +338,18 @@ if (uScanT >= 0.0) {
   // Noise-driven roughness map (green channel is what three.js reads) + bump map
   // reused for micro relief that's finer than the vertex grid.
   rebuildRoughness(params) {
+    const cacheKey = [
+      params.seed,
+      params.roughness,
+      params.roughnessVariation,
+      params.roughnessScale,
+    ].join(':')
+    if (cacheKey === this._roughnessCacheKey) {
+      this.material.bumpScale = params.bumpScale
+      return
+    }
+    this._roughnessCacheKey = cacheKey
+
     // 256² is ample for repeated micro-detail and cuts generation time and
     // texture memory to one quarter of the previous 512² maps.
     const size = 256
